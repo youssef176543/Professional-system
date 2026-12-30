@@ -15,14 +15,32 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>(
 const num=v=>+(String(v||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/[,٬]/g,'').match(/\d+(\.\d+)?/)||[0])[0];
 const fm=x=>x.toLocaleString('en',{maximumFractionDigits:2}),filled=a=>(a||[]).filter(r=>Object.values(r).some(v=>v!==''));
 const table=(h,R)=>R.length?'<div class="w"><table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+R.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></div>':'<p style="text-align:center">مفيش بيانات</p>';
+const SYN=['toner تونر حباره','ink حبر انك','drum درام','kyocera كيوسيرا كايوسيرا','hp اتشبي','canon كانون','brother براذر برازر','epson ابسون','ricoh ريكو','samsung سامسونج','xerox زيروكس','pantum بانتوم','sharp شارب','toshiba توشيبا','lexmark ليكسمارك','printer برنتر طابعه','mouse ماوس','keyboard كيبورد','cable كابل وصله','ribbon ريبون شريط','barcode باركود','flash فلاشه','paper ورق رول'].map(g=>g.split(' '));
+const norm=s=>String(s||'').toLowerCase().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').replace(/اتش ?بي/g,'اتشبي').replace(/[^a-z0-9ء-ي]+/g,' ').trim();
+const canon=w=>{const b=w.replace(/^ال/,''),g=SYN.find(g=>g.includes(w)||g.includes(b));return g?g[0]:w};
+const toks=s=>norm(s).split(' ').filter(Boolean).map(canon);
+function match(name,items){const t=toks(name);if(!t.length)return null;const key=[...t].sort().join(' '),L=items.filter(i=>i.name);
+ const same=L.find(i=>toks(i.name).sort().join(' ')==key);if(same)return same;const c=L.filter(i=>{const x=toks(i.name);return t.every(w=>x.includes(w))});return c.length==1?c[0]:null}
+function suggest(q,items){const Q=norm(q).split(' ').filter(Boolean);if(!Q.length)return[];
+ return items.filter(i=>{if(!i.name)return false;const all=toks(i.name).flatMap(w=>SYN.find(g=>g[0]==w)||[w]);return Q.every(w=>all.some(a=>a.includes(w)||a.includes(canon(w))))}).slice(0,8)}
+const qtyOf=r=>num(r.q)||(num(r.rev)?1:0);
+function netMap(d){const m=new Map(),add=(r,n)=>{const i=match(r.name,d.items||[]);if(i)m.set(i,(m.get(i)||0)+n)};
+ Object.values(d.days||{}).flat().forEach(r=>r.name&&add(r,-qtyOf(r)));Object.values(d.buys||{}).flat().forEach(r=>r.name&&add(r,num(r.q)));return m}
+const signed=v=>(String(v).trim().startsWith('-')?-1:1)*num(v);
+const current=(i,m)=>(i.qty===''||i.qty===undefined)&&!m.get(i)?'':signed(i.qty||0)+(m.get(i)||0);
+function report(d,month){const adv=[],sum={};let tax=0;
+ Object.keys(d.days||{}).filter(k=>k.startsWith(month)).sort().forEach(k=>d.days[k].forEach(r=>{if(norm(r.name).includes('ضريب'))tax+=num(r.rev);
+  const e=(d.emps||[]).find(n=>(' '+norm(r.exp)+' ').includes(' '+norm(n)+' '));if(e){const a=num(r.exp);adv.push([k,e,a]);sum[e]=(sum[e]||0)+a}}));return{adv,sum,tax}}
+let month=day.slice(0,7);
 const total=r=>r.reduce((a,x)=>a+num(x.price)*num(x.q),0);
 function draw(){if(!d)return;
- $('nav').innerHTML=[['day','اليومية'],['inv','الفواتير'],['items','المخزون'],['jobs','الصيانة'],['cust','عملائنا'],['notes','النوت']].map(([k,l])=>`<button data-t="${k}" class="${k==tab?'on':''}">${l}</button>`).join('');
+ $('nav').innerHTML=[['day','اليومية'],['inv','الفواتير'],['items','المخزون'],['jobs','الصيانة'],['cust','عملائنا'],['notes','النوت'],['rep','التقارير']].map(([k,l])=>`<button data-t="${k}" class="${k==tab?'on':''}">${l}</button>`).join('');
  const invs=(d.invs||[]).map((v,i)=>({...v,no:i+1,r:filled(v.rows)})).filter(v=>v.r.length).reverse(),jobs=(d.jobs||[]).filter(j=>j.cn),st=['تحت الفحص','جاري الإصلاح','جاهز','تم التسليم'];
  let h='';
- if(tab=='day'){const R=filled((d.days||{})[day]),sum=k=>R.reduce((a,x)=>a+num(x[k]),0);h=`<p style="text-align:center"><input type="date" id="date" value="${day}"></p>`+table(['الإيرادات','العدد','المنتج','المصروفات'],R.map(x=>[x.rev,x.q,x.name,x.exp]))+`<p style="text-align:center"><b>الإيرادات: ${fm(sum('rev'))} | المصروفات: ${fm(sum('exp'))} | الصافي: ${fm(sum('rev')-sum('exp'))}</b></p>`}
+ if(tab=='day'){const R=filled((d.days||{})[day]),sum=k=>R.reduce((a,x)=>a+num(x[k]),0);h=`<p style="text-align:center"><button data-s="-1">اليوم السابق</button> <input type="date" id="date" value="${day}"> <button data-s="1">اليوم التالي</button></p>`+table(['الإيرادات','العدد','المنتج','المصروفات'],R.map(x=>[x.rev,x.q,x.name,x.exp]))+`<p style="text-align:center"><b>الإيرادات: ${fm(sum('rev'))} | المصروفات: ${fm(sum('exp'))} | الصافي: ${fm(sum('rev')-sum('exp'))}</b></p>`+'<h3>المشتريات</h3>'+table(['اسم المورد','العدد','المنتج'],filled((d.buys||{})[day]).map(x=>[x.sup,x.q,x.name]))}
  if(tab=='inv')h=invs.map(v=>`<h3>فاتورة ${v.no} | ${esc(v.cust)} | ${esc(v.date)}</h3>`+table(['السعر','العدد','المنتج'],v.r.map(x=>[x.price,x.q,x.name]))+`<b>الإجمالي: ${fm(total(v.r))} جنيه</b>`).join('')||table([],[]);
- if(tab=='items')h=table(['المنتج','السعر','الكمية'],(d.items||[]).filter(i=>i.name).map(i=>[i.name,i.price,i.qty]));
+ if(tab=='items'){const m=netMap(d);h=table(['العدد','المنتج'],(d.items||[]).filter(i=>i.name).map(i=>[current(i,m),i.name]))}
+ if(tab=='rep'){const R=report(d,month);h=`<p style="text-align:center"><input type="month" id="month" value="${month}"></p>`+table(['التاريخ','الموظف','السلفة'],R.adv)+table(['الموظف','إجمالي السلف'],Object.entries(R.sum))+`<h3 style="text-align:center">إجمالي الضريبة: ${fm(R.tax)}</h3>`}
  if(tab=='jobs')h=table(['التاريخ','العميل','المنتج','التفاصيل','التكلفة','الحالة'],jobs.map(j=>[j.date,j.cn,j.md,j.pb,j.fee,st[j.st||0]]));
  if(tab=='cust')h=table(['التاريخ','العميل','النوع','المنتج','التفاصيل'],[...invs.filter(v=>v.cust).map(v=>[v.date,v.cust,'فاتورة',v.r.map(x=>x.name).join('، '),v.det||fm(total(v.r))+' جنيه']),...jobs.map(j=>[j.date,j.cn,'صيانة',j.md,j.pb])]);
  if(tab=='notes')h=`<p style="white-space:pre-wrap">${esc(d.note)}</p>`;
@@ -33,8 +51,8 @@ async function start(){if(es)es.close();if(!localStorage.getItem('psRT')){$('#lg
  try{const t=await token(),r=await fetch(DB+'?auth='+t);if(!r.ok)throw 0;show(await r.json());
   es=new EventSource(DB+'?auth='+t);es.addEventListener('put',e=>{const m=JSON.parse(e.data);if(m.path=='/')show(m.data)});es.addEventListener('auth_revoked',()=>{exp=0;start()})}
  catch(e){say('مقدرتش أجيب البيانات. راجع النت');setTimeout(start,15000)}}
-document.onclick=async e=>{if(e.target.id=='go'){try{await signIn($('#em').value.trim(),$('#pw').value);start()}catch(x){say('الإيميل أو الباسورد غلط، أو مفيش نت')}}const t=e.target.dataset.t;if(t){tab=t;draw()}};
-document.onchange=e=>{if(e.target.id=='date'){day=e.target.value;draw()}};
+document.onclick=async e=>{if(e.target.id=='go'){try{await signIn($('#em').value.trim(),$('#pw').value);start()}catch(x){say('الإيميل أو الباسورد غلط، أو مفيش نت')}}const t=e.target.dataset.t;if(t){tab=t;draw()}const st=+e.target.dataset.s;if(st){const x=new Date(day+'T12:00');x.setDate(x.getDate()+st);day=x.toLocaleDateString('en-CA');draw()}};
+document.onchange=e=>{if(e.target.id=='month'){month=e.target.value;draw()}if(e.target.id=='date'){day=e.target.value;draw()}};
 document.onvisibilitychange=()=>{if(!document.hidden)start()};
 start();
 </script></body></html>
